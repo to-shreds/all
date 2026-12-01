@@ -1,32 +1,45 @@
-name: Generate Master Tree
+name: Verify private apps launcher
+
 on:
+  push:
+    paths:
+      - index.html
+      - .github/workflows/update.yml
   schedule:
-    - cron: '0 0 * * *' # Runs every day at midnight
-  workflow_dispatch: # Allows you to run it manually from the Actions tab
+    - cron: '0 0 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  build:
+  verify-redirect:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
-      
-      - name: Set up Python
-        uses: actions/setup-python@v4
-        with:
-          python-version: '3.x'
-          
-      - name: Install dependencies
-        run: pip install requests
-        
-      - name: Run generation script
-        env:
-          GH_PAT: ${{ secrets.GH_PAT }}
-        run: python generate_tree.py
-        
-      - name: Commit and Push changes
+      - uses: actions/checkout@v4
+      - name: Check the public redirect
         run: |
-          git config --global user.name 'github-actions[bot]'
-          git config --global user.email 'github-actions[bot]@users.noreply.github.com'
-          git add index.html
-          git commit -m "Automated tree update" || exit 0
-          git push
+          python3 - <<'PY'
+          from pathlib import Path
+          from html.parser import HTMLParser
+
+          target = "https://jon-apps-index.vercel.app/"
+
+          class LauncherRedirect(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.refresh = []
+                  self.links = []
+
+              def handle_starttag(self, tag, attrs):
+                  attrs = dict(attrs)
+                  if tag == "meta" and attrs.get("http-equiv", "").lower() == "refresh":
+                      self.refresh.append(attrs.get("content", ""))
+                  if tag == "a" and "href" in attrs:
+                      self.links.append(attrs["href"])
+
+          page = LauncherRedirect()
+          page.feed(Path("index.html").read_text(encoding="utf-8"))
+          assert page.refresh == ["0; url=" + target], page.refresh
+          assert page.links == [target], page.links
+          PY
