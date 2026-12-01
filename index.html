@@ -74,7 +74,7 @@
       <div>
         <div class="eyebrow">GitHub Pages launcher</div>
         <h1>Jon's Apps</h1>
-        <p class="sub">A live menu of public GitHub Pages projects. New Pages-enabled repositories appear here automatically.</p>
+        <p class="sub">Public GitHub Pages projects appear automatically. Standalone tools and games inside those repos are listed here too.</p>
       </div>
     </header>
 
@@ -94,7 +94,96 @@
     const status = document.getElementById('status');
     const search = document.getElementById('search');
     const refresh = document.getElementById('refresh');
+    // Standalone public entry points, not redirects, templates or app internals.
+    const EXTRA_SITES = [
+      {
+        "url": "https://to-shreds.github.io/Misc/AIToolbox/web/",
+        "title": "AI Toolbox",
+        "description": "Interface for the Android AI Toolbox wrapper."
+      },
+      {
+        "url": "https://to-shreds.github.io/Misc/AdventureGame/Logan_and_Jenkins_Operation_Giggle.html",
+        "title": "Operation Giggle",
+        "description": "A Logan and Jenkins browser adventure."
+      },
+      {
+        "url": "https://to-shreds.github.io/Misc/HTMLTools/html_toolbox_v24_force_extract.html",
+        "title": "HTML Toolbox",
+        "description": "Edit and extract HTML on mobile."
+      },
+      {
+        "url": "https://to-shreds.github.io/Misc/PowerAutomate/",
+        "title": "Flowcraft",
+        "description": "Build and edit Power Automate flows."
+      },
+      {
+        "url": "https://to-shreds.github.io/Misc/SantaFe/",
+        "title": "Santa Fe API Lab",
+        "description": "Project landing page and companion tools."
+      },
+      {
+        "url": "https://to-shreds.github.io/Misc/SportsDesk/",
+        "title": "Sports Desk",
+        "description": "Sports dashboard."
+      },
+      {
+        "url": "https://to-shreds.github.io/Misc/TorBoxVault/",
+        "title": "TorBox Vault",
+        "description": "TorBox TV key setup."
+      },
+      {
+        "url": "https://to-shreds.github.io/Misc/TorboxDrop/",
+        "title": "TorBox Drop",
+        "description": "TorBox Drop project and downloads."
+      },
+      {
+        "url": "https://to-shreds.github.io/Misc/imgtotext/",
+        "title": "Image to Text",
+        "description": "Extract text from images."
+      },
+      {
+        "url": "https://to-shreds.github.io/Misc/knots.html",
+        "title": "Knotbook",
+        "description": "A visual field guide to knots."
+      },
+      {
+        "url": "https://to-shreds.github.io/Misc/pongbot/",
+        "title": "Pongbot Drill Studio",
+        "description": "Build and edit ball-machine drills."
+      },
+      {
+        "url": "https://to-shreds.github.io/Misc/zork/",
+        "title": "Zork I",
+        "description": "Play the original text adventure in your browser."
+      },
+      {
+        "url": "https://to-shreds.github.io/media-tools/CommentEditor.html",
+        "title": "HTML Comment Cleaner",
+        "description": "Clean comments from HTML."
+      },
+      {
+        "url": "https://to-shreds.github.io/media-tools/HyperSearch.html",
+        "title": "Pro Search & Extract",
+        "description": "Search and extract text."
+      },
+      {
+        "url": "https://to-shreds.github.io/media-tools/ZipTools.html",
+        "title": "ZIP Filename Sanitizer",
+        "description": "Clean filenames in ZIP archives."
+      },
+      {
+        "url": "https://to-shreds.github.io/torbox-web-player/games-web/retro-vault/",
+        "title": "Retro Vault",
+        "description": "Browser collection of retro games."
+      },
+      {
+        "url": "https://to-shreds.github.io/torbox-web-player/games-web/skifree/",
+        "title": "SkiFree",
+        "description": "Browser remake of SkiFree."
+      }
+    ];
     let pagesRepos = [];
+    let repoListUnavailable = false;
 
     function prettyName(name) {
       return name.replace(/[-_]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
@@ -107,45 +196,63 @@
 
     function render() {
       const q = search.value.trim().toLowerCase();
-      const shown = pagesRepos.filter(r => {
-        const haystack = `${r.name} ${r.description || ''}`.toLowerCase();
-        return !q || haystack.includes(q);
+      const seen = new Set();
+      const sites = [...pagesRepos.map(repo => ({
+        title: prettyName(repo.name),
+        description: repo.description || 'Open this GitHub Pages project.',
+        url: pageUrl(repo)
+      })), ...EXTRA_SITES].filter(site => {
+        const key = site.url.replace(/\/$/, '');
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
       });
+      const shown = sites.filter(site =>
+        !q || `${site.title} ${site.description} ${site.url}`.toLowerCase().includes(q));
+      status.textContent = `${shown.length} of ${sites.length} sites` +
+        (repoListUnavailable ? ' · GitHub unavailable. Showing saved links.' : '');
+      grid.replaceChildren();
 
-      status.textContent = pagesRepos.length
-        ? `${shown.length} of ${pagesRepos.length} Pages project${pagesRepos.length === 1 ? '' : 's'}`
-        : 'No Pages-enabled public repositories found.';
+      function add(parent, tag, className, label) {
+        const element = document.createElement(tag);
+        element.className = className;
+        if (label !== undefined) element.textContent = label;
+        parent.append(element);
+        return element;
+      }
 
       if (!shown.length) {
-        grid.innerHTML = `<div class="empty">${q ? 'No matching apps.' : 'Nothing to show yet.'}</div>`;
+        add(grid, 'div', 'empty', q ? 'No matching apps.' : 'Nothing to show yet.');
         return;
       }
 
-      grid.innerHTML = shown.map(repo => `
-        <a class="card" href="${pageUrl(repo)}" target="_self" rel="noopener">
-          <div class="icon">${prettyName(repo.name).charAt(0)}</div>
-          <div class="name">${prettyName(repo.name)}</div>
-          <div class="desc">${repo.description || 'Open this GitHub Pages project.'}</div>
-          <div class="go">Open →</div>
-        </a>
-      `).join('');
+      for (const site of shown) {
+        const card = add(grid, 'a', 'card');
+        card.href = site.url;
+        card.rel = 'noopener';
+        add(card, 'div', 'icon', site.title.charAt(0).toUpperCase());
+        add(card, 'div', 'name', site.title);
+        add(card, 'div', 'desc', site.description);
+        add(card, 'div', 'go', 'Open →');
+      }
     }
 
     async function load() {
       status.textContent = 'Loading GitHub Pages…';
-      grid.innerHTML = '';
+      grid.replaceChildren();
       try {
         const res = await fetch(API, { headers: { 'Accept': 'application/vnd.github+json' } });
         if (!res.ok) throw new Error(`GitHub API returned ${res.status}`);
         const repos = await res.json();
         pagesRepos = repos
-          .filter(r => !r.fork && !r.archived && r.visibility === 'public' && r.has_pages)
+          .filter(r => !r.fork && !r.archived && r.visibility === 'public' && r.has_pages && r.name.toLowerCase() !== 'all')
           .sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at));
+        repoListUnavailable = false;
         render();
       } catch (err) {
         console.error(err);
-        status.textContent = 'Could not load GitHub Pages right now.';
-        grid.innerHTML = `<div class="empty">GitHub could not be reached. Try Refresh.</div>`;
+        repoListUnavailable = true;
+        render();
       }
     }
 
